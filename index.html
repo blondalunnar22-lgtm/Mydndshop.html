@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>D&D 5e Shop Generator</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0b0d12; color: #e9eefc; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 18px; }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    .card { background: #121726; border: 1px solid #222a40; border-radius: 14px; padding: 14px; margin: 12px 0; }
+    label { display: block; font-size: 12px; opacity: .9; margin-bottom: 6px; }
+    input, select, button { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3558; background: #0f1422; color: #e9eefc; }
+    button { cursor: pointer; border: 1px solid #3a4a7a; background: #1a2340; font-weight: 800; }
+    button:hover { filter: brightness(1.08); }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .span2 { grid-column: span 2; }
+    .span3 { grid-column: span 3; }
+    .span6 { grid-column: span 6; }
+    .muted { opacity: .85; font-size: 13px; line-height: 1.35; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; border-bottom: 1px solid #2a3558; padding: 10px 8px; vertical-align: top; }
+    th { font-size: 12px; opacity: .9; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a3558; font-size: 12px; margin-right: 6px; }
+    .footer { opacity: .7; font-size: 12px; margin-top: 10px; }
+    .right { text-align: right; }
+    .btnrow { display:flex; gap:10px; flex-wrap:wrap; }
+    .btnrow button { flex: 1 1 200px; }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .span2,.span3,.span6 { grid-column: span 2; }
+      .right { text-align:left; }
+    }
+    @media print {
+      body { background: #fff; color: #000; }
+      .card { border-color: #ddd; background: #fff; }
+      input, select, button, .footer, #controls { display: none !important; }
+      .muted { opacity: 1; }
+      th, td { border-bottom: 1px solid #ddd; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>D&D 5e Shop Generator (10 items, rarities, guaranteed magic)</h1>
+
+    <div class="card" id="controls">
+      <div class="grid">
+        <div class="span2">
+          <label>Shop Type</label>
+          <select id="shopType">
+            <option value="general" selected>General Store</option>
+            <option value="alchemy">Alchemist</option>
+            <option value="blacksmith">Blacksmith</option>
+            <option value="magic">Magic Curios</option>
+            <option value="travel">Traveling Merchant</option>
+            <option value="underground">Underground Market</option>
+          </select>
+        </div>
+
+        <div class="span2">
+          <label>Settlement</label>
+          <select id="settlement">
+            <option value="village" selected>Village</option>
+            <option value="town">Town</option>
+            <option value="city">City</option>
+            <option value="metropolis">Metropolis</option>
+          </select>
+        </div>
+
+        <div class="span2">
+          <label>Pricing</label>
+          <select id="pricing">
+            <option value="normal" selected>Normal</option>
+            <option value="cheap">Cheap (-15%)</option>
+            <option value="expensive">Expensive (+20%)</option>
+            <option value="gouge">Tourist Trap (+50%)</option>
+          </select>
+        </div>
+
+        <div class="span3">
+          <label>Magic Item Power</label>
+          <select id="magicTier">
+            <option value="low" selected>Low (Common/Uncommon)</option>
+            <option value="mid">Mid (Uncommon/Rare)</option>
+            <option value="high">High (Rare/Very Rare)</option>
+          </select>
+          <div class="muted">Always includes exactly <b>1 magical item</b> in the 10 items.</div>
+        </div>
+
+        <div class="span3">
+          <label>Rarity Mix</label>
+          <select id="rarityMix">
+            <option value="balanced" selected>Balanced</option>
+            <option value="commonHeavy">Mostly Common</option>
+            <option value="rareHeavy">More Rare</option>
+          </select>
+          <div class="muted">Non-magic items will include a mix of common/uncommon/rare stock.</div>
+        </div>
+
+        <div class="span6">
+          <div class="btnrow">
+            <button id="genBtn">Generate Shop (10 items)</button>
+            <button id="printBtn">Print</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="result">
+      <div class="muted">Click <b>Generate Shop</b>.</div>
+    </div>
+
+    <div class="footer">Tip: Edit the item pools in the code (search for <b>ITEM_POOLS</b> and <b>MAGIC_ITEMS</b>).</div>
+  </div>
+
+<script>
+/* =========================
+   Helpers
+   ========================= */
+function randInt(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(a){
+  const arr = a.slice();
+  for (let i = arr.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function clamp(n,a,b){ return Math.max(a, Math.min(b, n)); }
+function gp(n){ return `${Math.round(n).toLocaleString()} gp`; }
+
+/* =========================
+   Price models (homebrew)
+   - You can tune these ranges
+   ========================= */
+const BASE_PRICE_BY_RARITY = {
+  common:   [1, 25],
+  uncommon: [25, 150],
+  rare:     [150, 1200],
+  veryRare: [1200, 8000]
+};
+
+const MAGIC_PRICE_BY_RARITY = {
+  common:   [50, 150],
+  uncommon: [150, 600],
+  rare:     [600, 6000],
+  veryRare: [6000, 40000]
+};
+
+function settlementModifier(settlement){
+  // bigger places tend to have slightly higher prices but better availability
+  if (settlement === "village") return 0.95;
+  if (settlement === "town") return 1.0;
+  if (settlement === "city") return 1.08;
+  return 1.15;
+}
+function pricingModifier(mode){
+  if (mode === "cheap") return 0.85;
+  if (mode === "expensive") return 1.20;
+  if (mode === "gouge") return 1.50;
+  return 1.0;
+}
+function rollPrice(range){
+  const [min, max] = range;
+  // Slight bell-curve-ish by averaging two rolls
+  const a = randInt(min, max);
+  const b = randInt(min, max);
+  return Math.round((a+b)/2);
+}
+
+/* =========================
+   Item pools (non-magic)
+   Each item can optionally have a base price override.
+   rarity: common | uncommon | rare
+   ========================= */
+const ITEM_POOLS = {
+  general: [
+    {name:"Rope, hempen (50 ft.)", rarity:"common", base:1},
+    {name:"Torch (bundle of 5)", rarity:"common", base:1},
+    {name:"Waterskin", rarity:"common", base:1},
+    {name:"Rations (1 day)", rarity:"common", base:1},
+    {name:"Bedroll", rarity:"common", base:1},
+    {name:"Soap, small bar", rarity:"common", base:1},
+    {name:"Caltrops (bag)", rarity:"uncommon"},
+    {name:"Healer’s kit", rarity:"uncommon"},
+    {name:"Grappling hook", rarity:"uncommon"},
+    {name:"Fine ink + quill set", rarity:"uncommon"},
+    {name:"Disguise kit supplies", rarity:"rare"},
+    {name:"Climber’s kit", rarity:"rare"}
+  ],
+  alchemy: [
+    {name:"Antitoxin (dose)", rarity:"uncommon"},
+    {name:"Alchemist’s fire (flask)", rarity:"uncommon"},
+    {name:"Acid (vial)", rarity:"uncommon"},
+    {name:"Oil (flask)", rarity:"common", base:1},
+    {name:"Soap & solvents", rarity:"common", base:1},
+    {name:"Herbal poultice bundle", rarity:"common"},
+    {name:"Potion ingredient pouch", rarity:"uncommon"},
+    {name:"Smokestick (homebrew)", rarity:"rare"},
+    {name:"Sleeping draught (homebrew)", rarity:"rare"},
+    {name:"Alchemical catalyst vial", rarity:"rare"}
+  ],
+  blacksmith: [
+    {name:"Arrows (20)", rarity:"common"},
+    {name:"Bolts (20)", rarity:"common"},
+    {name:"Dagger", rarity:"common"},
+    {name:"Handaxe", rarity:"common"},
+    {name:"Shield", rarity:"uncommon"},
+    {name:"Chain shirt (used)", rarity:"uncommon"},
+    {name:"Repair kit (armor/weapons)", rarity:"uncommon"},
+    {name:"Silvered weapon service", rarity:"rare"},
+    {name:"Custom fitted armor straps", rarity:"rare"},
+    {name:"Masterwork whetstone (homebrew)", rarity:"rare"}
+  ],
+  magic: [
+    {name:"Charm pouch (homebrew trinket)", rarity:"common"},
+    {name:"Runed chalk", rarity:"common"},
+    {name:"Sealing wax, arcane", rarity:"uncommon"},
+    {name:"Spell scribe set (ink + paper)", rarity:"uncommon"},
+    {name:"Focus crystal (mundane)", rarity:"uncommon"},
+    {name:"Warding salt", rarity:"uncommon"},
+    {name:"Divination cards set", rarity:"rare"},
+    {name:"Null-iron nail bundle", rarity:"rare"},
+    {name:"Planar compass (mundane)", rarity:"rare"},
+    {name:"Soulglass vial (mundane)", rarity:"rare"}
+  ],
+  travel: [
+    {name:"Rations (3 days)", rarity:"common"},
+    {name:"Tent (2-person)", rarity:"uncommon"},
+    {name:"Cold-weather cloak", rarity:"uncommon"},
+    {name:"Canteen + cup", rarity:"common"},
+    {name:"Spare waterskins (2)", rarity:"common"},
+    {name:"Signal whistle", rarity:"common"},
+    {name:"Map case + local maps", rarity:"uncommon"},
+    {name:"Pack mule rental (1 day)", rarity:"uncommon"},
+    {name:"Climbing pitons set", rarity:"rare"},
+    {name:"Weatherproof bedroll", rarity:"rare"}
+  ],
+  underground: [
+    {name:"Lockpick set (basic)", rarity:"uncommon"},
+    {name:"False papers (homebrew)", rarity:"rare"},
+    {name:"Hidden boot-sheath", rarity:"uncommon"},
+    {name:"Black hooded cloak", rarity:"common"},
+    {name:"Poison antidote kit (homebrew)", rarity:"rare"},
+    {name:"Distraction firecrackers", rarity:"uncommon"},
+    {name:"Choke dust (homebrew)", rarity:"rare"},
+    {name:"Silent oil (homebrew)", rarity:"rare"},
+    {name:"Concealed coin belt", rarity:"uncommon"},
+    {name:"Message-drop token set", rarity:"common"}
+  ]
+};
+
+/* =========================
+   Magic items (always exactly 1)
+   Homebrew-friendly, not copied from official text.
+   rarity: common | uncommon | rare | veryRare
+   ========================= */
+const MAGIC_ITEMS = {
+  low: [
+    {name:"Charm of Sure Steps", rarity:"common", desc:"While worn, you have advantage on checks to avoid being knocked prone."},
+    {name:"Lantern of Soft Truth", rarity:"common", desc:"Illuminates 20 ft. Creatures in light can’t benefit from invisibility unless they succeed a DC 13 check to remain unseen."},
+    {name:"Gloves of the Quick Draw", rarity:"uncommon", desc:"You can draw or stow one weapon as part of each attack you make."},
+    {name:"Cloak of the Ember Moth", rarity:"uncommon", desc:"As a bonus action, shed dim light 10 ft. and gain +5 ft. speed for 1 minute (1/day)."}
+  ],
+  mid: [
+    {name:"Ring of the Patient Hunter", rarity:"uncommon", desc:"Once per turn, when you hit a creature that hasn’t taken damage yet this round, deal +1d6 damage."},
+    {name:"Belt of Stoneknit", rarity:"rare", desc:"You gain advantage on Strength checks and saves; you also have resistance to forced movement effects."},
+    {name:"Mask of Borrowed Faces", rarity:"rare", desc:"You can cast Disguise Self at will, but the illusion fails under bright light if examined closely (Investigation DC 15)."}
+  ],
+  high: [
+    {name:"Wand of Threaded Lightning", rarity:"rare", desc:"3 charges. As an action, line 30 ft. Each creature makes Dex save (DC 15) or takes 4d6 lightning (half on success). Regains 1d3 charges at dawn."},
+    {name:"Aegis Stone of the Deep", rarity:"veryRare", desc:"While carried, you gain +1 AC and can reduce one instance of damage by 10 (reaction, 3/day)."},
+    {name:"Blade of Echoing Steel", rarity:"veryRare", desc:"Weapon. +1 to attack/damage. On a crit, the target is silenced until end of its next turn (no verbal components)."}
+  ]
+};
+
+/* =========================
+   Rarity planning
+   - Always 10 items total
+   - Always exactly 1 magical item
+   - The other 9 are non-magic with a mix of common/uncommon/rare
+   ========================= */
+function planRarities(mix){
+  // Non-magic slots: 9
+  if (mix === "commonHeavy") return {common:6, uncommon:2, rare:1};
+  if (mix === "rareHeavy")   return {common:3, uncommon:3, rare:3};
+  return                      {common:4, uncommon:3, rare:2}; // balanced (4+3+2=9)
+}
+
+function chooseMagic(magicTier){
+  const pool = MAGIC_ITEMS[magicTier] || MAGIC_ITEMS.low;
+  return pick(pool);
+}
+
+function pickNonMagicItems(shopType, rarityCounts){
+  const pool = ITEM_POOLS[shopType] || ITEM_POOLS.general;
+  const byR = {
+    common: pool.filter(x=>x.rarity==="common"),
+    uncommon: pool.filter(x=>x.rarity==="uncommon"),
+    rare: pool.filter(x=>x.rarity==="rare")
+  };
+
+  const chosen = [];
+  for (const [rarity, count] of Object.entries(rarityCounts)){
+    const src = shuffle(byR[rarity] || []);
+    // If not enough items of a rarity in the pool, recycle (with slight variation)
+    for (let i=0;i<count;i++){
+      const item = src[i % src.length];
+      if (!item) continue;
+      chosen.push({...item});
+    }
+  }
+  return chosen;
+}
+
+function priceItem(item, settlement, pricing){
+  const settle = settlementModifier(settlement);
+  const market = pricingModifier(pricing);
+
+  // base price override if provided; else roll from rarity band
+  let base;
+  if (typeof item.base === "number") {
+    base = item.base;
+    // add small jitter
+    base = Math.max(1, Math.round(base * (0.9 + Math.random()*0.4)));
+  } else {
+    base = rollPrice(BASE_PRICE_BY_RARITY[item.rarity] || [5,50]);
+  }
+
+  // Apply modifiers and small random shop variance
+  const variance = 0.9 + Math.random()*0.25;
+  return Math.max(1, Math.round(base * settle * market * variance));
+}
+
+function priceMagic(item, settlement, pricing){
+  const settle = settlementModifier(settlement);
+  const market = pricingModifier(pricing);
+
+  const base = rollPrice(MAGIC_PRICE_BY_RARITY[item.rarity] || [200,800]);
+  const variance = 0.9 + Math.random()*0.25;
+  return Math.max(10, Math.round(base * settle * market * variance));
+}
+
+function generateShop({shopType, settlement, pricing, magicTier, rarityMix}){
+  const rarityCounts = planRarities(rarityMix);
+  const nonMagic = pickNonMagicItems(shopType, rarityCounts);
+
+  // Ensure exactly 9 non-magic
+  while (nonMagic.length > 9) nonMagic.pop();
+  while (nonMagic.length < 9) nonMagic.push(pick(ITEM_POOLS[shopType] || ITEM_POOLS.general));
+
+  const magic = chooseMagic(magicTier);
+
+  // Build final list of 10 items
+  const items = nonMagic.map(i => ({
+    name: i.name,
+    rarity: i.rarity,
+    type: "Mundane",
+    desc: i.desc || "",
+    price: priceItem(i, settlement, pricing)
+  }));
+
+  items.push({
+    name: magic.name,
+    rarity: magic.rarity,
+    type: "Magical",
+    desc: magic.desc,
+    price: priceMagic(magic, settlement, pricing)
+  });
+
+  // Shuffle so magic isn't always last
+  const finalItems = shuffle(items);
+
+  // Guarantee exactly one magical item (sanity)
+  const magCount = finalItems.filter(x=>x.type==="Magical").length;
+  if (magCount !== 1) {
+    // Hard reset (very unlikely)
+    return generateShop({shopType, settlement, pricing, magicTier, rarityMix});
+  }
+
+  return finalItems;
+}
+
+/* =========================
+   UI
+   ========================= */
+const result = document.getElementById("result");
+document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+document.getElementById("genBtn").addEventListener("click", () => {
+  const shopType = document.getElementById("shopType").value;
+  const settlement = document.getElementById("settlement").value;
+  const pricing = document.getElementById("pricing").value;
+  const magicTier = document.getElementById("magicTier").value;
+  const rarityMix = document.getElementById("rarityMix").value;
+
+  const items = generateShop({shopType, settlement, pricing, magicTier, rarityMix});
+
+  const total = items.reduce((a,b)=>a+b.price,0);
+  const counts = {
+    common: items.filter(i=>i.rarity==="common").length,
+    uncommon: items.filter(i=>i.rarity==="uncommon").length,
+    rare: items.filter(i=>i.rarity==="rare").length,
+    veryRare: items.filter(i=>i.rarity==="veryRare").length,
+    magical: items.filter(i=>i.type==="Magical").length
+  };
+
+  result.innerHTML = `
+    <div class="muted">
+      <span class="tag">${shopType.toUpperCase()}</span>
+      <span class="tag">${settlement.toUpperCase()}</span>
+      <span class="tag">Pricing: ${pricing}</span>
+      <span class="tag">Magic tier: ${magicTier}</span>
+      <span class="tag">10 items</span>
+    </div>
+
+    <div class="muted" style="margin-top:8px">
+      <b>Stock mix:</b>
+      Common ${counts.common}, Uncommon ${counts.uncommon}, Rare ${counts.rare}, Very Rare ${counts.veryRare}
+      — <b>Magical items:</b> ${counts.magical} (guaranteed)
+      <br/>
+      <b>Total value:</b> ${gp(total)}
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34%">Item</th>
+          <th style="width:12%">Type</th>
+          <th style="width:12%">Rarity</th>
+          <th>Description</th>
+          <th class="right" style="width:12%">Price</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${items.map(i => `
+          <tr>
+            <td><b>${i.name}</b></td>
+            <td>${i.type}</td>
+            <td>${i.rarity}</td>
+            <td class="muted">${i.desc || ""}</td>
+            <td class="right"><b>${gp(i.price)}</b></td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+
+    <div class="muted" style="margin-top:10px">
+      DM tip: If you want haggling, roll 1d6 — (1) +25%, (2–3) +10%, (4–5) -10%, (6) -25%.
+    </div>
+  `;
+});
+
+// Auto-generate once on load
+document.getElementById("genBtn").click();
+</script>
+</body>
+  </html>
